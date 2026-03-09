@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Day 2 - Lines · USA Road Trip · 30DayMapChallenge 2024</title>
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" />
+    
+    <!-- Turf.js for distance calculations -->
+    <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6/turf.min.js"></script>
+    
+    <!-- Font Awesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body, html { height: 100%; width: 100%; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f5f5f5; }
+        
+        #map {
+            height: 70vh;
+            width: 100%;
+            z-index: 1;
+        }
+        
+        #info-panel {
+            height: 30vh;
+            background: white;
+            padding: 20px;
+            overflow-y: auto;
+            box-shadow: 0 -4px 15px rgba(0,0,0,0.1);
+        }
+        
+        #title-bar {
+            background: linear-gradient(135deg, #1e3c72, #2a5298);
+            color: white;
+            padding: 15px 25px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        
+        #title-bar h1 {
+            font-size: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        #title-bar h1 i {
+            color: #f39c12;
+        }
+        
+        #title-bar .badge {
+            background: rgba(255,255,255,0.2);
+            padding: 8px 15px;
+            border-radius: 40px;
+            font-size: 0.9rem;
+            border: 1px solid rgba(255,255,255,0.3);
+        }
+        
+        #distance-card {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            padding: 20px;
+            border-radius: 15px;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+        
+        #distance-value {
+            font-size: 2.5rem;
+            font-weight: bold;
+        }
+        
+        #distance-unit {
+            font-size: 1rem;
+            opacity: 0.8;
+            margin-left: 5px;
+        }
+        
+        #stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        
+        .stat-card {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 12px;
+            border-left: 4px solid #f39c12;
+        }
+        
+        .stat-label {
+            font-size: 0.8rem;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        
+        .stat-value {
+            font-size: 1.4rem;
+            font-weight: bold;
+            color: #1e3c72;
+        }
+        
+        #stops-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 15px;
+        }
+        
+        .stop-item {
+            background: #e9ecef;
+            padding: 8px 15px;
+            border-radius: 30px;
+            font-size: 0.9rem;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .stop-number {
+            background: #f39c12;
+            color: white;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.8rem;
+            font-weight: bold;
+        }
+        
+        .footer-note {
+            text-align: center;
+            margin-top: 20px;
+            color: #888;
+            font-size: 0.8rem;
+        }
+        
+        /* Legend */
+        #legend {
+            position: absolute;
+            bottom: 30px;
+            right: 20px;
+            background: rgba(255,255,255,0.9);
+            backdrop-filter: blur(8px);
+            padding: 12px 20px;
+            border-radius: 40px;
+            z-index: 100;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            display: flex;
+            gap: 20px;
+            border: 1px solid #e0e0e0;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.8rem;
+        }
+        
+        .legend-color {
+            width: 20px;
+            height: 4px;
+            border-radius: 2px;
+        }
+        
+        @media (max-width: 768px) {
+            #title-bar { flex-direction: column; align-items: flex-start; gap: 10px; }
+            #distance-value { font-size: 1.8rem; }
+        }
+    </style>
+</head>
+<body>
+    <div id="title-bar">
+        <h1>
+            <i class="fas fa-route"></i>
+            Day 2 - Lines · USA Road Trip
+            <span style="font-size: 0.9rem; margin-left: 10px; opacity: 0.8;">30DayMapChallenge 2024</span>
+        </h1>
+        <div class="badge">
+            <i class="fas fa-map-pin"></i> 5 stops · <i class="fas fa-calculator"></i> with Turf.js
+        </div>
+    </div>
+    
+    <div id="map"></div>
+    
+    <div id="info-panel">
+        <div id="distance-card">
+            <div>
+                <i class="fas fa-plane" style="font-size: 2rem; opacity: 0.8;"></i>
+                <div style="font-size: 0.9rem; margin-top: 5px;">Total air travel distance</div>
+            </div>
+            <div>
+                <span id="distance-value">0.00</span>
+                <span id="distance-unit">km</span>
+            </div>
+        </div>
+        
+        <div id="stats-grid">
+            <div class="stat-card">
+                <div class="stat-label">Number of stops</div>
+                <div class="stat-value" id="stop-count">5</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">States covered</div>
+                <div class="stat-value" id="state-count">3</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Longest segment</div>
+                <div class="stat-value" id="longest-segment">0 km</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Shortest segment</div>
+                <div class="stat-value" id="shortest-segment">0 km</div>
+            </div>
+        </div>
+        
+        <h3 style="margin-bottom: 10px;"><i class="fas fa-list-ol" style="color:#f39c12;"></i> Route stops in order</h3>
+        <div id="stops-list"></div>
+        
+        <div class="footer-note">
+            <i class="fas fa-code-branch"></i> Day 2 - Lines · Distance calculated with Turf.js using great-circle distance
+        </div>
+    </div>
+    
+    <div id="legend">
+        <div class="legend-item">
+            <div class="legend-color" style="background: #f39c12;"></div>
+            <span>Route line (great-circle)</span>
+        </div>
+        <div class="legend-item">
+            <i class="fas fa-map-pin" style="color: #e74c3c;"></i>
+            <span>City stops</span>
+        </div>
+        <div class="legend-item">
+            <i class="fas fa-flag-checkered" style="color: #27ae60;"></i>
+            <span>Start/End markers</span>
+        </div>
+    </div>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
+    
+    <script>
+        // Initialize the map - center on USA
+        const map = L.map('map').setView([39.5, -111.0], 5);
+        
+        // Add base layer (OpenStreetMap)
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 18,
+            attribution: '© OpenStreetMap contributors'
+        }).addTo(map);
+        
+        // Custom icon for city markers
+        const cityIcon = L.divIcon({
+            className: 'city-marker',
+            html: '<i class="fas fa-map-pin" style="color: #e74c3c; font-size: 28px; text-shadow: 0 2px 5px rgba(0,0,0,0.3);"></i>',
+            iconSize: [28, 28],
+            iconAnchor: [14, 28],
+            popupAnchor: [0, -28]
+        });
+        
+        // Start flag icon
+        const startIcon = L.divIcon({
+            html: '<i class="fas fa-play" style="color: #27ae60; font-size: 24px; background: white; padding: 5px; border-radius: 50%; box-shadow: 0 2px 5px rgba(0,0,0,0.2);"></i>',
+            iconSize: [34, 34],
+            iconAnchor: [17, 17]
+        });
+        
+        // End flag icon
+        const endIcon = L.divIcon({
+            html: '<i class="fas fa-flag-checkered" style="color: #e74c3c; font-size: 24px; background: white; padding: 5px; border-radius: 50%; box-shadow: 0 2px 5px rgba(0,0,0,0.2);"></i>',
+            iconSize: [34, 34],
+            iconAnchor: [17, 17]
+        });
+        
+        // Fetch the GeoJSON file with city data
+        fetch('cities.json')
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error('Failed to load cities.json');
+                }
+                return response.json();
+            })
+            .then(data => {
+                console.log('Cities loaded:', data);
+                
+                const waypoints = []; // Will store [lat, lng] pairs
+                let totalDistance = 0;
+                let segmentDistances = [];
+                
+                // First pass: collect waypoints in order
+                const orderedStops = data.features.sort((a, b) => {
+                    return (a.properties.order || 0) - (b.properties.order || 0);
+                });
+                
+                orderedStops.forEach(feature => {
+                    // GeoJSON coordinates are [lng, lat]
+                    const lng = feature.geometry.coordinates[0];
+                    const lat = feature.geometry.coordinates[1];
+                    waypoints.push([lat, lng]);
+                });
+                
+                console.log('Waypoints:', waypoints);
+                
+                // Draw magenta polyline connecting all waypoints
+                const polyline = L.polyline(waypoints, { 
+                    color: '#f39c12',
+                    weight: 5,
+                    opacity: 0.8,
+                    lineJoin: 'round'
+                }).addTo(map);
+                
+                // Calculate distances using Turf.js
+                for (let i = 1; i < waypoints.length; i++) {
+                    // Create Turf.js points [lng, lat]
+                    const from = turf.point([waypoints[i-1][1], waypoints[i-1][0]]);
+                    const to = turf.point([waypoints[i][1], waypoints[i][0]]);
+                    
+                    // Calculate distance in kilometers
+                    const distance = turf.distance(from, to, { units: 'kilometers' });
+                    totalDistance += distance;
+                    segmentDistances.push(distance);
+                    
+                    // Add a midpoint marker with distance label
+                    const midLat = (waypoints[i-1][0] + waypoints[i][0]) / 2;
+                    const midLng = (waypoints[i-1][1] + waypoints[i][1]) / 2;
+                    
+                    L.marker([midLat, midLng], {
+                        icon: L.divIcon({
+                            html: `<div style="background: white; padding: 4px 8px; border-radius: 20px; font-size: 11px; font-weight: bold; border: 2px solid #f39c12; box-shadow: 0 2px 5px rgba(0,0,0,0.2); white-space: nowrap;">${distance.toFixed(0)} km</div>`,
+                            className: 'distance-label',
+                            iconSize: [60, 24],
+                            iconAnchor: [30, 12]
+                        })
+                    }).addTo(map);
+                }
+                
+                // Calculate statistics
+                const longestSegment = Math.max(...segmentDistances);
+                const shortestSegment = Math.min(...segmentDistances);
+                
+                // Update UI with statistics
+                document.getElementById('distance-value').textContent = totalDistance.toFixed(0);
+                document.getElementById('stop-count').textContent = waypoints.length;
+                document.getElementById('longest-segment').textContent = longestSegment.toFixed(0) + ' km';
+                document.getElementById('shortest-segment').textContent = shortestSegment.toFixed(0) + ' km';
+                
+                // Count unique states
+                const states = new Set();
+                data.features.forEach(f => {
+                    if (f.properties.state) states.add(f.properties.state);
+                });
+                document.getElementById('state-count').textContent = states.size;
+                
+                // Add markers for each stop with popups
+                orderedStops.forEach((feature, index) => {
+                    const lng = feature.geometry.coordinates[0];
+                    const lat = feature.geometry.coordinates[1];
+                    const props = feature.properties;
+                    
+                    // Determine icon based on position
+                    let icon = cityIcon;
+                    if (index === 0) icon = startIcon;
+                    if (index === orderedStops.length - 1) icon = endIcon;
+                    
+                    const marker = L.marker([lat, lng], { icon: icon }).addTo(map);
+                    
+                    // Rich popup content
+                    marker.bindPopup(`
+                        <div style="min-width: 220px;">
+                            <h3 style="margin:0 0 5px 0; color:#1e3c72;">${props.name}</h3>
+                            <div style="font-size:12px; color:#666; margin-bottom:5px;">${props.state}</div>
+                            <p style="margin:8px 0; font-size:12px;">${props.description}</p>
+                            <div style="background: #f8f9fa; padding: 5px; border-radius: 5px; font-size:11px;">
+                                <i class="fas fa-route"></i> Stop #${index + 1} of ${orderedStops.length}
+                                ${index > 0 ? `<br>↔ From previous: ${segmentDistances[index-1].toFixed(0)} km` : ''}
+                            </div>
+                        </div>
+                    `);
+                });
+                
+                // Populate stops list
+                const stopsList = document.getElementById('stops-list');
+                orderedStops.forEach((feature, index) => {
+                    const stop = document.createElement('div');
+                    stop.className = 'stop-item';
+                    stop.innerHTML = `
+                        <span class="stop-number">${index + 1}</span>
+                        <span><strong>${feature.properties.name}</strong> (${feature.properties.state})</span>
+                        ${index > 0 ? `<span style="color:#f39c12; font-size:11px;">${segmentDistances[index-1].toFixed(0)} km</span>` : ''}
+                    `;
+                    stopsList.appendChild(stop);
+                });
+                
+                // Automatically zoom the map to fit all markers
+                map.fitBounds(polyline.getBounds(), { padding: [50, 50] });
+                
+                // Add click interaction to show segment distances
+                polyline.on('click', function(e) {
+                    // Find closest segment
+                    let closestSegment = 0;
+                    let minDist = Infinity;
+                    
+                    for (let i = 0; i < waypoints.length - 1; i++) {
+                        const line = turf.lineString([
+                            [waypoints[i][1], waypoints[i][0]],
+                            [waypoints[i+1][1], waypoints[i+1][0]]
+                        ]);
+                        const point = turf.point([e.latlng.lng, e.latlng.lat]);
+                        const distance = turf.pointToLineDistance(point, line);
+                        
+                        if (distance < minDist) {
+                            minDist = distance;
+                            closestSegment = i;
+                        }
+                    }
+                    
+                    L.popup()
+                        .setLatLng(e.latlng)
+                        .setContent(`
+                            <b>Segment ${closestSegment + 1}</b><br>
+                            From: ${orderedStops[closestSegment].properties.name}<br>
+                            To: ${orderedStops[closestSegment + 1].properties.name}<br>
+                            Distance: ${segmentDistances[closestSegment].toFixed(0)} km
+                        `)
+                        .openOn(map);
+                });
+                
+            })
+            .catch(error => {
+                console.error('Error loading cities:', error);
+                
+                // Show error message on map
+                L.popup()
+                    .setLatLng([39.5, -111.0])
+                    .setContent('⚠️ Failed to load cities.json. Make sure the file exists.')
+                    .openOn(map);
+                    
+                document.getElementById('distance-value').textContent = 'Error';
+            });
+    </script>
+</body>
+</html>
